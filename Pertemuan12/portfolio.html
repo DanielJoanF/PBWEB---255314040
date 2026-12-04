@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -7,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 <style>
 :root {
   --bg: #0E1512;
@@ -18,6 +20,10 @@
   --accent: #E8AF4B;
   --accent-soft: rgba(232,175,75,0.14);
   --radius: 3px;
+  /* Custom Property Baru (Modul 12) */
+  --kartu-radius: 8px;
+  --kartu-teks: #E7ECE7;
+  --kartu-teks-dim: #93A69A;
   --sans: "Space Grotesk", -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   box-sizing: border-box;
@@ -35,6 +41,20 @@ body.light-theme {
   --ink-faint: #6D8074;
   --accent: #B87A14;
   --accent-soft: rgba(184, 122, 20, 0.12);
+  --kartu-teks: #121A15;
+  --kartu-teks-dim: #44564C;
+}
+
+/* Kustomisasi gaya tombol Like dengan ::part() dari halaman (Modul 12 Opsional) */
+kartu-artikel::part(tombol-like) {
+  border-radius: var(--kartu-radius);
+  transition: all .2s ease;
+  font-family: var(--mono);
+}
+
+kartu-artikel::part(tombol-like):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(232, 86, 122, 0.25);
 }
 
 *, *::before, *::after { box-sizing: inherit; }
@@ -1051,122 +1071,215 @@ class TombolTema extends HTMLElement {
 customElements.define('tombol-tema', TombolTema);
 
 /**
- * 2. Komponen <kartu-artikel>
- * Menampilkan item portofolio/artikel proyek.
+ * 2. Komponen <kartu-artikel> (Modul 11 & Modul 12: Shadow DOM, Custom Event 'suka', & ::part())
+ * Menampilkan item portofolio/artikel proyek dengan Shadow DOM.
  * Mendukung atribut batas-like (opsional Modul 11) untuk menonaktifkan tombol Like jika batas tercapai.
- * Seluruh data (judul, deskripsi, link, tag, likes) diisi via textContent (Modul 11).
+ * Tombol Like mengekspos part="tombol-like" (MDN ::part) dan mengirim custom event "suka" (Modul 12).
  */
 class KartuArtikel extends HTMLElement {
   static get observedAttributes() {
-    return ['judul', 'deskripsi', 'url', 'display-url', 'tags', 'likes', 'batas-like'];
+    return ['judul', 'deskripsi', 'url', 'display-url', 'tags', 'likes', 'batas-like', 'data-id'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
   }
 
   connectedCallback() {
-    this.classList.add('project');
     this.render();
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
-    if (oldValue !== newValue && this.isConnected) {
+    if (oldValue !== newValue && this.shadowRoot && this.shadowRoot.innerHTML) {
       this.updateComponent();
     }
   }
 
   render() {
-    this.textContent = ''; // Bersihkan tanpa innerHTML
-
     const judul = this.getAttribute('judul') || '';
     const deskripsi = this.getAttribute('deskripsi') || '';
     const url = this.getAttribute('url') || '';
-    const displayUrl = this.getAttribute('display-url') || '';
+    const displayUrl = this.getAttribute('display-url') || (url ? (url.replace(/^https?:\/\//, '').replace(/\/$/, '') + ' ↗') : '');
     const tagsAttr = this.getAttribute('tags') || '';
     const likes = parseInt(this.getAttribute('likes') || '0', 10);
     const batasLikeAttr = this.getAttribute('batas-like');
     const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
+    const isBatas = Number.isFinite(batasLike) && likes >= batasLike;
 
-    // Header Proyek
-    const head = document.createElement('div');
-    head.className = 'project-head';
+    const tagsList = tagsAttr ? tagsAttr.split(',').map(t => t.trim()).filter(Boolean) : [];
+    const tagsHtml = tagsList.map(t => `<span class="tag" part="tag">${t}</span>`).join('');
 
-    const titleGroup = document.createElement('div');
-    titleGroup.style.cssText = 'display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;';
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: grid;
+          gap: 8px;
+          padding: 22px 0;
+          border-top: 1px solid var(--line, rgba(232, 236, 231, 0.10));
+          box-sizing: border-box;
+          font-family: var(--sans, "Space Grotesk", -apple-system, sans-serif);
+        }
+        :host(:first-child) {
+          border-top: none;
+          padding-top: 0;
+        }
+        .project-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .title-group {
+          display: flex;
+          align-items: baseline;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .project-title {
+          font-size: 16.5px;
+          font-weight: 600;
+          margin: 0;
+          color: var(--kartu-teks, var(--ink, #E7ECE7));
+          font-family: var(--sans, "Space Grotesk", sans-serif);
+        }
+        .plink {
+          font-family: var(--mono, "JetBrains Mono", monospace);
+          font-size: 12px;
+          color: var(--accent, #E8AF4B);
+          text-decoration: none;
+          white-space: nowrap;
+        }
+        .plink:hover, .plink:focus-visible {
+          text-decoration: underline;
+        }
+        .action-group {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+        .btn-like {
+          background: transparent;
+          color: var(--ink-faint, #5C6E64);
+          border: 1px solid var(--line, rgba(232,236,231,0.10));
+          border-radius: var(--kartu-radius, var(--radius, 3px));
+          font-family: var(--mono, monospace);
+          font-size: 11px;
+          padding: 3px 8px;
+          cursor: pointer;
+          transition: all .15s ease;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .btn-like:hover {
+          color: #e8567a;
+          border-color: #e8567a;
+          background: rgba(232, 86, 122, 0.08);
+        }
+        .btn-like.liked {
+          color: #e8567a;
+          border-color: rgba(232, 86, 122, 0.5);
+          background: rgba(232, 86, 122, 0.08);
+        }
+        .btn-delete {
+          background: transparent;
+          color: var(--ink-faint, #5C6E64);
+          border: 1px solid var(--line, rgba(232,236,231,0.10));
+          border-radius: var(--kartu-radius, var(--radius, 3px));
+          font-family: var(--mono, monospace);
+          font-size: 11px;
+          padding: 3px 8px;
+          cursor: pointer;
+          transition: all .15s ease;
+        }
+        .btn-delete:hover {
+          color: #ef4444;
+          border-color: #ef4444;
+          background: rgba(239, 68, 68, 0.08);
+        }
+        button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed !important;
+          pointer-events: none;
+        }
+        .project-desc {
+          margin: 0;
+          color: var(--kartu-teks-dim, var(--ink-dim, #93A69A));
+          font-size: 14.5px;
+          max-width: 58ch;
+          line-height: 1.6;
+          font-family: var(--sans, sans-serif);
+        }
+        .ptags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-top: 2px;
+        }
+        .tag {
+          font-family: var(--mono, monospace);
+          font-size: 11.5px;
+          padding: 3px 8px;
+          border-radius: var(--kartu-radius, var(--radius, 3px));
+          background: var(--bg-raise, #141F1A);
+          border: 1px solid var(--line, rgba(232,236,231,0.10));
+          color: var(--ink-dim, #93A69A);
+        }
+      </style>
+      <div class="project-head">
+        <div class="title-group">
+          <h3 class="project-title">${judul}</h3>
+          ${url ? `<a class="plink" href="${url}" target="_blank" rel="noopener">${displayUrl}</a>` : ''}
+        </div>
+        <div class="action-group">
+          <button type="button" class="btn-like ${likes > 0 ? 'liked' : ''}" part="tombol-like" aria-label="Suka ${judul}" ${isBatas ? 'disabled' : ''} title="${isBatas ? `Batas like tercapai (Maksimal ${batasLike})` : (Number.isFinite(batasLike) ? `Suka proyek ini (${likes}/${batasLike})` : 'Suka proyek ini')}">
+            ♥ <span class="like-count">${likes}</span>
+          </button>
+          <button type="button" class="btn-delete" part="btn-delete" title="Hapus proyek ini" aria-label="Hapus ${judul}">× Hapus</button>
+        </div>
+      </div>
+      <p class="project-desc">${deskripsi}</p>
+      <div class="ptags">${tagsHtml}</div>
+    `;
 
-    const h3 = document.createElement('h3');
-    h3.className = 'project-title';
-    h3.textContent = judul;
-    titleGroup.appendChild(h3);
+    // Dispatch custom event "suka" saat tombol Like ditekan (Modul 12)
+    const likeBtn = this.shadowRoot.querySelector('.btn-like');
+    if (likeBtn) {
+      likeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const currentLikes = parseInt(this.getAttribute('likes') || '0', 10);
+        const batasLikeAttr = this.getAttribute('batas-like');
+        const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
+        if (currentLikes >= batasLike) return;
 
-    if (url) {
-      const plink = document.createElement('a');
-      plink.className = 'plink';
-      plink.href = url;
-      plink.target = '_blank';
-      plink.rel = 'noopener';
-      plink.textContent = displayUrl || (url.replace(/^https?:\/\//, '').replace(/\/$/, '') + ' ↗');
-      titleGroup.appendChild(plink);
-    }
-
-    // Tombol Aksi (Like & Hapus)
-    const actionGroup = document.createElement('div');
-    actionGroup.style.cssText = 'display: flex; gap: 8px; align-items: center;';
-
-    const likeBtn = document.createElement('button');
-    likeBtn.type = 'button';
-    likeBtn.className = 'btn-like' + (likes > 0 ? ' liked' : '');
-    likeBtn.setAttribute('aria-label', `Suka ${judul}`);
-
-    const countSpan = document.createElement('span');
-    countSpan.className = 'like-count';
-    countSpan.textContent = likes;
-
-    likeBtn.append(document.createTextNode('♥ '), countSpan);
-
-    // Evaluasi batas-like
-    if (Number.isFinite(batasLike) && likes >= batasLike) {
-      likeBtn.disabled = true;
-      likeBtn.title = `Batas like tercapai (Maksimal ${batasLike})`;
-      likeBtn.classList.add('liked');
-    } else {
-      likeBtn.disabled = false;
-      likeBtn.title = Number.isFinite(batasLike)
-        ? `Suka proyek ini (${likes}/${batasLike})`
-        : 'Suka proyek ini';
-    }
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'btn-delete';
-    deleteBtn.title = 'Hapus proyek ini';
-    deleteBtn.setAttribute('aria-label', `Hapus ${judul}`);
-    deleteBtn.textContent = '× Hapus';
-
-    actionGroup.appendChild(likeBtn);
-    actionGroup.appendChild(deleteBtn);
-
-    head.appendChild(titleGroup);
-    head.appendChild(actionGroup);
-
-    // Deskripsi Proyek
-    const descP = document.createElement('p');
-    descP.className = 'project-desc';
-    descP.textContent = deskripsi;
-
-    // Tags
-    const tagsDiv = document.createElement('div');
-    tagsDiv.className = 'ptags';
-    if (tagsAttr) {
-      const tagsList = tagsAttr.split(',').map(t => t.trim()).filter(Boolean);
-      tagsList.forEach(tag => {
-        const tagSpan = document.createElement('span');
-        tagSpan.className = 'tag';
-        tagSpan.textContent = tag;
-        tagsDiv.appendChild(tagSpan);
+        this.dispatchEvent(new CustomEvent('suka', {
+          bubbles: true,
+          composed: true,
+          detail: {
+            id: this.getAttribute('data-id') || this.dataset.id,
+            card: this
+          }
+        }));
       });
     }
 
-    this.appendChild(head);
-    this.appendChild(descP);
-    this.appendChild(tagsDiv);
+    // Dispatch custom event "hapus-proyek" saat tombol Hapus ditekan (Modul 12)
+    const deleteBtn = this.shadowRoot.querySelector('.btn-delete');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.dispatchEvent(new CustomEvent('hapus-proyek', {
+          bubbles: true,
+          composed: true,
+          detail: {
+            id: parseInt(this.getAttribute('data-id') || this.dataset.id, 10),
+            card: this
+          }
+        }));
+      });
+    }
   }
 
   updateComponent() {
@@ -1176,16 +1289,16 @@ class KartuArtikel extends HTMLElement {
     const batasLikeAttr = this.getAttribute('batas-like');
     const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
 
-    const titleEl = this.querySelector('.project-title');
+    const titleEl = this.shadowRoot.querySelector('.project-title');
     if (titleEl) titleEl.textContent = judul;
 
-    const descEl = this.querySelector('.project-desc');
+    const descEl = this.shadowRoot.querySelector('.project-desc');
     if (descEl) descEl.textContent = deskripsi;
 
-    const countSpan = this.querySelector('.like-count');
+    const countSpan = this.shadowRoot.querySelector('.like-count');
     if (countSpan) countSpan.textContent = likes;
 
-    const likeBtn = this.querySelector('.btn-like');
+    const likeBtn = this.shadowRoot.querySelector('.btn-like');
     if (likeBtn) {
       if (likes > 0) likeBtn.classList.add('liked');
       else likeBtn.classList.remove('liked');
@@ -1205,95 +1318,197 @@ class KartuArtikel extends HTMLElement {
 }
 customElements.define('kartu-artikel', KartuArtikel);
 
+/**
+ * 3. Komponen <kartu-komentar> (Modul 10 & Modul 12: Shadow DOM dengan slot nama & pesan, custom event "hapus-komentar")
+ * Menampilkan komentar pengguna menggunakan Shadow DOM dan slot ("nama" & "pesan").
+ * Mengirim event "hapus-komentar" saat tombol Hapus ditekan.
+ */
 class KartuKomentar extends HTMLElement {
   static get observedAttributes() {
-    return ['nama', 'pesan', 'email'];
+    return ['email', 'data-id', 'nama', 'pesan'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
   }
 
   connectedCallback() {
-    this.classList.add('comment-card');
     this.render();
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
-    if (oldValue !== newValue && this.isConnected) {
+    if (oldValue !== newValue && this.shadowRoot && this.shadowRoot.innerHTML) {
       this.updateComponent();
     }
   }
 
   render() {
-    this.textContent = ''; // Bersihkan tanpa innerHTML
-
-    const nama = this.getAttribute('nama') || '';
-    const pesan = this.getAttribute('pesan') || '';
     const email = this.getAttribute('email') || '';
+    const namaFallback = this.getAttribute('nama') || 'Pengguna';
+    const pesanFallback = this.getAttribute('pesan') || 'Isi komentar...';
 
-    const head = document.createElement('div');
-    head.className = 'comment-head';
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+        }
+        .comment-card {
+          background: var(--bg-raise, #141F1A);
+          border: 1px solid var(--line, rgba(232, 236, 231, 0.10));
+          border-radius: var(--kartu-radius, var(--radius, 4px));
+          color: var(--kartu-teks, var(--ink, #E7ECE7));
+          padding: 16px 18px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          transition: border-color .15s ease, background-color .15s ease;
+          box-sizing: border-box;
+          font-family: var(--sans, "Space Grotesk", sans-serif);
+        }
+        :host(:hover) .comment-card {
+          border-color: rgba(232, 175, 75, 0.3);
+        }
+        :host(.editing-active) .comment-card {
+          border-color: var(--accent, #E8AF4B);
+          background: rgba(232, 175, 75, 0.05);
+        }
+        .comment-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .comment-author-info {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .comment-author-name {
+          font-size: 14.5px;
+          font-weight: 600;
+          color: var(--kartu-teks, var(--ink, #E7ECE7));
+          margin: 0;
+          font-family: var(--sans, sans-serif);
+        }
+        ::slotted([slot="nama"]) {
+          font-weight: 600;
+          color: var(--kartu-teks, var(--ink, #E7ECE7));
+        }
+        .comment-author-email {
+          font-family: var(--mono, monospace);
+          font-size: 12px;
+          color: var(--ink-faint, #5C6E64);
+        }
+        .comment-actions {
+          display: flex;
+          gap: 6px;
+          align-items: center;
+        }
+        .comment-body {
+          font-size: 14px;
+          color: var(--kartu-teks-dim, var(--ink-dim, #93A69A));
+          line-height: 1.55;
+          margin: 0;
+          white-space: pre-line;
+          font-family: var(--sans, sans-serif);
+        }
+        ::slotted([slot="pesan"]) {
+          color: var(--kartu-teks-dim, var(--ink-dim, #93A69A));
+          line-height: 1.55;
+        }
+        .btn-edit, .btn-delete {
+          background: transparent;
+          color: var(--ink-faint, #5C6E64);
+          border: 1px solid var(--line, rgba(232,236,231,0.10));
+          border-radius: var(--kartu-radius, var(--radius, 4px));
+          font-family: var(--mono, monospace);
+          font-size: 11px;
+          padding: 3px 8px;
+          cursor: pointer;
+          transition: all .15s ease;
+        }
+        .btn-edit {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .btn-edit:hover:not(:disabled) {
+          color: var(--accent, #E8AF4B);
+          border-color: var(--accent, #E8AF4B);
+          background: var(--accent-soft, rgba(232,175,75,0.14));
+        }
+        .btn-delete:hover:not(:disabled) {
+          color: #ef4444;
+          border-color: #ef4444;
+          background: rgba(239, 68, 68, 0.08);
+        }
+        button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed !important;
+        }
+      </style>
+      <div class="comment-card">
+        <div class="comment-head">
+          <div class="comment-author-info">
+            <h4 class="comment-author-name">
+              <slot name="nama">${namaFallback}</slot>
+            </h4>
+            ${email ? `<span class="comment-author-email">${email}</span>` : ''}
+          </div>
+          <div class="comment-actions">
+            <button type="button" class="btn-edit" part="btn-edit" title="Edit komentar ini">✎ Edit</button>
+            <button type="button" class="btn-delete" part="btn-delete" title="Hapus komentar ini">× Hapus</button>
+          </div>
+        </div>
+        <p class="comment-body">
+          <slot name="pesan">${pesanFallback}</slot>
+        </p>
+      </div>
+    `;
 
-    const authorInfo = document.createElement('div');
-    authorInfo.className = 'comment-author-info';
-
-    const nameEl = document.createElement('h4');
-    nameEl.className = 'comment-author-name';
-    nameEl.textContent = nama;
-    authorInfo.appendChild(nameEl);
-
-    if (email) {
-      const emailEl = document.createElement('span');
-      emailEl.className = 'comment-author-email';
-      emailEl.textContent = email;
-      authorInfo.appendChild(emailEl);
+    // Kirim event "hapus-komentar" saat tombol Hapus ditekan (Modul 12)
+    const deleteBtn = this.shadowRoot.querySelector('.btn-delete');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.dispatchEvent(new CustomEvent('hapus-komentar', {
+          bubbles: true,
+          composed: true,
+          detail: {
+            id: parseInt(this.getAttribute('data-id') || this.dataset.id, 10),
+            card: this
+          }
+        }));
+      });
     }
 
-    const actions = document.createElement('div');
-    actions.className = 'comment-actions';
-
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'btn-edit';
-    editBtn.title = 'Edit komentar ini';
-    editBtn.setAttribute('aria-label', `Edit komentar oleh ${nama}`);
-    editBtn.textContent = '✎ Edit';
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'btn-delete';
-    deleteBtn.title = 'Hapus komentar ini';
-    deleteBtn.setAttribute('aria-label', `Hapus komentar oleh ${nama}`);
-    deleteBtn.textContent = '× Hapus';
-
-    actions.appendChild(editBtn);
-    actions.appendChild(deleteBtn);
-
-    head.appendChild(authorInfo);
-    head.appendChild(actions);
-
-    const bodyEl = document.createElement('p');
-    bodyEl.className = 'comment-body';
-    bodyEl.textContent = pesan;
-
-    this.appendChild(head);
-    this.appendChild(bodyEl);
+    // Kirim event "edit-komentar" saat tombol Edit ditekan
+    const editBtn = this.shadowRoot.querySelector('.btn-edit');
+    if (editBtn) {
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.dispatchEvent(new CustomEvent('edit-komentar', {
+          bubbles: true,
+          composed: true,
+          detail: {
+            id: parseInt(this.getAttribute('data-id') || this.dataset.id, 10),
+            card: this
+          }
+        }));
+      });
+    }
   }
 
   updateComponent() {
-    const nama = this.getAttribute('nama') || '';
-    const pesan = this.getAttribute('pesan') || '';
     const email = this.getAttribute('email') || '';
-
-    const nameEl = this.querySelector('.comment-author-name');
-    if (nameEl) nameEl.textContent = nama;
-
-    const bodyEl = this.querySelector('.comment-body');
-    if (bodyEl) bodyEl.textContent = pesan;
-
-    let emailEl = this.querySelector('.comment-author-email');
+    let emailEl = this.shadowRoot.querySelector('.comment-author-email');
     if (email) {
       if (emailEl) {
         emailEl.textContent = email;
       } else {
-        const authorInfo = this.querySelector('.comment-author-info');
+        const authorInfo = this.shadowRoot.querySelector('.comment-author-info');
         if (authorInfo) {
           emailEl = document.createElement('span');
           emailEl.className = 'comment-author-email';
@@ -1413,60 +1628,85 @@ if (btnRefreshProjects) {
   });
 }
 
-// 4. EVENT DELEGATION: HAPUS & LIKE ITEM PORTOFOLIO
-if (projectListContainer) {
-  projectListContainer.addEventListener('click', function(e) {
+// 4. EVENT HANDLING & CUSTOM EVENTS: HAPUS & LIKE ITEM PORTOFOLIO (MODUL 12)
+function hapusProyekById(projectId) {
+  const targetProject = projects.find(function(p) { return p.id === projectId; });
+  const projectName = targetProject ? targetProject.title : 'item ini';
 
-    // --- LIKE ---
-    const likeBtn = e.target.closest('.btn-like');
+  // Konfirmasi sebelum menghapus
+  if (confirm(`Apakah Anda yakin ingin menghapus proyek "${projectName}"?`)) {
+    projects = projects.filter(function(p) { return p.id !== projectId; });
+    
+    // Simpan ID yang dihapus agar server item terfilter
+    const deletedProjectIds = JSON.parse(localStorage.getItem('deletedProjectIds') || '[]');
+    if (!deletedProjectIds.includes(projectId)) {
+      deletedProjectIds.push(projectId);
+      localStorage.setItem('deletedProjectIds', JSON.stringify(deletedProjectIds));
+    }
+    
+    // Hapus juga dari addedProjects jika item lokal
+    let localAddedProjects = JSON.parse(localStorage.getItem('addedProjects') || '[]');
+    localAddedProjects = localAddedProjects.filter(p => p.id !== projectId);
+    localStorage.setItem('addedProjects', JSON.stringify(localAddedProjects));
+
+    renderProjects();
+  }
+}
+
+if (projectListContainer) {
+  // Tangani custom event 'suka' dari <kartu-artikel> (Modul 12)
+  projectListContainer.addEventListener('suka', function(e) {
+    const card = e.target.closest('kartu-artikel') || e.target;
+    const projectId = e.detail?.id || card.getAttribute('data-id') || card.dataset.id;
+    const batasLikeAttr = card.getAttribute('batas-like');
+    const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
+
+    const currentLikes = projectLikes[projectId] || 0;
+    if (currentLikes >= batasLike) {
+      return; // Batas like tercapai
+    }
+
+    // Simpan jumlah like ke localStorage (Modul 6 & 12) lewat event "suka"
+    projectLikes[projectId] = currentLikes + 1;
+    saveLikes();
+
+    // Perbarui atribut likes pada komponen <kartu-artikel>
+    card.setAttribute('likes', projectLikes[projectId]);
+  });
+
+  // Tangani custom event 'hapus-proyek' dari <kartu-artikel> (Modul 12)
+  projectListContainer.addEventListener('hapus-proyek', function(e) {
+    const card = e.target.closest('kartu-artikel') || e.target;
+    const projectId = e.detail?.id || parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
+    hapusProyekById(projectId);
+  });
+
+  // Fallback event delegation (mendukung browser / shadow composedPath)
+  projectListContainer.addEventListener('click', function(e) {
+    const path = e.composedPath ? e.composedPath() : [e.target];
+    const likeBtn = path.find(el => el.classList && el.classList.contains('btn-like'));
     if (likeBtn) {
-      const card = likeBtn.closest('kartu-artikel, .project');
+      const card = path.find(el => el.tagName && el.tagName.toLowerCase() === 'kartu-artikel');
       if (!card) return;
       const projectId = card.getAttribute('data-id') || card.dataset.id;
       const batasLikeAttr = card.getAttribute('batas-like');
       const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
 
       const currentLikes = projectLikes[projectId] || 0;
-      if (currentLikes >= batasLike) {
-        return; // Batas like tercapai
-      }
+      if (currentLikes >= batasLike) return;
 
       projectLikes[projectId] = currentLikes + 1;
       saveLikes();
-
-      // Perbarui atribut likes pada komponen <kartu-artikel>
       card.setAttribute('likes', projectLikes[projectId]);
       return;
     }
 
-    // --- HAPUS ---
-    const deleteBtn = e.target.closest('.btn-delete');
-    if (!deleteBtn) return;
-
-    const card = deleteBtn.closest('kartu-artikel, .project');
-    if (!card) return;
-
-    const projectId = parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
-    const targetProject = projects.find(function(p) { return p.id === projectId; });
-    const projectName = targetProject ? targetProject.title : 'item ini';
-
-    // Konfirmasi sebelum menghapus
-    if (confirm(`Apakah Anda yakin ingin menghapus proyek "${projectName}"?`)) {
-      projects = projects.filter(function(p) { return p.id !== projectId; });
-      
-      // Simpan ID yang dihapus agar server item terfilter
-      const deletedProjectIds = JSON.parse(localStorage.getItem('deletedProjectIds') || '[]');
-      if (!deletedProjectIds.includes(projectId)) {
-        deletedProjectIds.push(projectId);
-        localStorage.setItem('deletedProjectIds', JSON.stringify(deletedProjectIds));
-      }
-      
-      // Hapus juga dari addedProjects jika item lokal
-      let localAddedProjects = JSON.parse(localStorage.getItem('addedProjects') || '[]');
-      localAddedProjects = localAddedProjects.filter(p => p.id !== projectId);
-      localStorage.setItem('addedProjects', JSON.stringify(localAddedProjects));
-
-      renderProjects();
+    const deleteBtn = path.find(el => el.classList && el.classList.contains('btn-delete'));
+    if (deleteBtn) {
+      const card = path.find(el => el.tagName && el.tagName.toLowerCase() === 'kartu-artikel');
+      if (!card) return;
+      const projectId = parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
+      hapusProyekById(projectId);
     }
   });
 }
@@ -1694,7 +1934,7 @@ async function muatKomentarDariAPI() {
   }
 }
 
-// 7.2 Render daftar komentar ke elemen DOM menggunakan Custom Element <kartu-komentar> (Modul 11)
+// 7.2 Render daftar komentar ke elemen DOM menggunakan Custom Element <kartu-komentar> dengan slot nama & pesan (Modul 12)
 function renderKomentar() {
   const container = document.getElementById('daftar-komentar');
   if (!container) return;
@@ -1712,11 +1952,22 @@ function renderKomentar() {
   komentarList.forEach(function(item) {
     const card = document.createElement('kartu-komentar');
     card.setAttribute('data-id', item.id);
-    card.setAttribute('nama', item.name || '');
-    card.setAttribute('pesan', item.body || '');
     if (item.email) {
       card.setAttribute('email', item.email);
     }
+
+    // Shadow DOM Slot "nama" (Modul 12)
+    const slotNama = document.createElement('span');
+    slotNama.setAttribute('slot', 'nama');
+    slotNama.textContent = item.name || 'Pengguna';
+    card.appendChild(slotNama);
+
+    // Shadow DOM Slot "pesan" (Modul 12)
+    const slotPesan = document.createElement('span');
+    slotPesan.setAttribute('slot', 'pesan');
+    slotPesan.textContent = item.body || '';
+    card.appendChild(slotPesan);
+
     if (editingKomentarId === item.id) {
       card.classList.add('editing-active');
     }
@@ -1903,14 +2154,92 @@ if (formKomentar) {
   });
 }
 
-// 7.5 Event Delegation: Menangani Edit & DELETE pada daftar komentar
+// 7.5 Event Delegation & Custom Events: Menangani Edit & DELETE pada daftar komentar (Modul 12)
+async function tanganiHapusKomentar(id, card) {
+  const targetKomentar = komentarList.find(k => k.id === id);
+  const authorName = targetKomentar ? targetKomentar.name : 'komentar ini';
+
+  if (!confirm(`Apakah Anda yakin ingin menghapus komentar dari "${authorName}"?`)) {
+    return;
+  }
+
+  const deleteBtn = card && card.shadowRoot ? card.shadowRoot.querySelector('.btn-delete') : (card ? card.querySelector('.btn-delete') : null);
+  const originalDeleteText = deleteBtn ? deleteBtn.textContent : '× Hapus';
+  if (deleteBtn) {
+    deleteBtn.disabled = true;
+    deleteBtn.textContent = 'Menghapus...';
+  }
+
+  try {
+    // --- OPERASI DELETE: Kirim permintaan hapus ke server ---
+    const response = await fetch(`${API_COMMENTS_URL}/${id}`, {
+      method: 'DELETE'
+    });
+
+    const pesanStatus = pesanDariStatus(response.status, 'Komentar');
+    if (!response.ok) {
+      throw new Error(pesanStatus);
+    }
+
+    // Hapus dari data lokal
+    komentarList = komentarList.filter(k => k.id !== id);
+
+    if (editingKomentarId === id) {
+      batalkanModeEdit();
+    } else {
+      renderKomentar();
+    }
+
+    tampilkanStatusAPI(pesanStatus, 'success');
+  } catch (error) {
+    console.error('Gagal menghapus komentar:', error);
+    const pesanError = error.message.includes('Status')
+      ? error.message
+      : `Gagal menghapus dari server (${error.message}). Menghapus dari tampilan lokal...`;
+    tampilkanStatusAPI(pesanError, 'error');
+
+    // Fallback lokal
+    komentarList = komentarList.filter(k => k.id !== id);
+    if (editingKomentarId === id) {
+      batalkanModeEdit();
+    } else {
+      renderKomentar();
+    }
+  } finally {
+    if (deleteBtn && deleteBtn.isConnected) {
+      deleteBtn.disabled = false;
+      deleteBtn.textContent = originalDeleteText;
+    }
+  }
+}
+
 const daftarKomentarContainer = document.getElementById('daftar-komentar');
 if (daftarKomentarContainer) {
+  // Tangani event kustom 'hapus-komentar' dari <kartu-komentar> (Modul 12)
+  daftarKomentarContainer.addEventListener('hapus-komentar', async function(e) {
+    const card = e.detail?.card || e.target;
+    const id = e.detail?.id || parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
+    await tanganiHapusKomentar(id, card);
+  });
+
+  // Tangani event kustom 'edit-komentar' dari <kartu-komentar> (Modul 12)
+  daftarKomentarContainer.addEventListener('edit-komentar', function(e) {
+    const card = e.detail?.card || e.target;
+    const id = e.detail?.id || parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
+    const targetKomentar = komentarList.find(k => k.id === id);
+    if (targetKomentar) {
+      aktifkanModeEdit(targetKomentar);
+    }
+  });
+
+  // Fallback click delegation (mendukung browser / shadow composedPath)
   daftarKomentarContainer.addEventListener('click', async function(e) {
+    const path = e.composedPath ? e.composedPath() : [e.target];
+
     // --- KLIK TOMBOL EDIT ---
-    const editBtn = e.target.closest('.btn-edit');
+    const editBtn = path.find(el => el.classList && el.classList.contains('btn-edit'));
     if (editBtn) {
-      const card = editBtn.closest('kartu-komentar, .comment-card');
+      const card = path.find(el => el.tagName && el.tagName.toLowerCase() === 'kartu-komentar');
       if (!card) return;
       const id = parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
       const targetKomentar = komentarList.find(k => k.id === id);
@@ -1921,70 +2250,12 @@ if (daftarKomentarContainer) {
     }
 
     // --- KLIK TOMBOL HAPUS (DELETE) ---
-    const deleteBtn = e.target.closest('.btn-delete');
+    const deleteBtn = path.find(el => el.classList && el.classList.contains('btn-delete'));
     if (deleteBtn) {
-      const card = deleteBtn.closest('kartu-komentar, .comment-card');
+      const card = path.find(el => el.tagName && el.tagName.toLowerCase() === 'kartu-komentar');
       if (!card) return;
       const id = parseInt(card.getAttribute('data-id') || card.dataset.id, 10);
-      const targetKomentar = komentarList.find(k => k.id === id);
-      const authorName = targetKomentar ? targetKomentar.name : 'komentar ini';
-
-      if (!confirm(`Apakah Anda yakin ingin menghapus komentar dari "${authorName}"?`)) {
-        return;
-      }
-
-      // INDIKATOR LOADING: Nonaktifkan tombol sementara agar tidak terklik dua kali
-      deleteBtn.disabled = true;
-      const originalDeleteText = deleteBtn.textContent;
-      deleteBtn.textContent = '';
-      const spinnerDel = document.createElement('span');
-      spinnerDel.className = 'spinner-sm';
-      spinnerDel.setAttribute('aria-hidden', 'true');
-      deleteBtn.append(spinnerDel, document.createTextNode(' Menghapus...'));
-
-      try {
-        // --- OPERASI DELETE: Kirim permintaan hapus ke server ---
-        const response = await fetch(`${API_COMMENTS_URL}/${id}`, {
-          method: 'DELETE'
-        });
-
-        // Gunakan pesanDariStatus() secara konsisten
-        const pesanStatus = pesanDariStatus(response.status, 'Komentar');
-
-        if (!response.ok) {
-          throw new Error(pesanStatus);
-        }
-
-        // Hapus dari data lokal
-        komentarList = komentarList.filter(k => k.id !== id);
-
-        if (editingKomentarId === id) {
-          batalkanModeEdit();
-        } else {
-          renderKomentar();
-        }
-
-        tampilkanStatusAPI(pesanStatus, 'success');
-      } catch (error) {
-        console.error('Gagal menghapus komentar:', error);
-        const pesanError = error.message.includes('Status')
-          ? error.message
-          : `Gagal menghapus dari server (${error.message}). Menghapus dari tampilan lokal...`;
-        tampilkanStatusAPI(pesanError, 'error');
-
-        // Fallback lokal
-        komentarList = komentarList.filter(k => k.id !== id);
-        if (editingKomentarId === id) {
-          batalkanModeEdit();
-        } else {
-          renderKomentar();
-        }
-      } finally {
-        if (deleteBtn && deleteBtn.isConnected) {
-          deleteBtn.disabled = false;
-          deleteBtn.textContent = originalDeleteText || '× Hapus';
-        }
-      }
+      await tanganiHapusKomentar(id, card);
     }
   });
 }
