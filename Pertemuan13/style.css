@@ -1,0 +1,134 @@
+/* ==========================================================================
+   Modul 12: Web Components, Shadow DOM, Custom Properties, dan ::part()
+   ========================================================================== */
+
+/* 1. Custom Properties Baru (Modul 12) */
+:root {
+  --kartu-radius: 8px;
+  --kartu-teks: #E7ECE7;
+  --kartu-teks-dim: #93A69A;
+}
+
+/* Penyesuaian tema terang */
+body.light-theme {
+  --kartu-teks: #121A15;
+  --kartu-teks-dim: #44564C;
+}
+
+/* Pengaturan custom properties pada komponen web kartu */
+kartu-artikel,
+kartu-komentar {
+  --kartu-radius: 8px;
+  --kartu-teks: var(--ink);
+}
+
+/* 2. (Opsional) Mengatur Gaya Tombol Like Menggunakan ::part() dari style.css (Modul 12) */
+kartu-artikel::part(tombol-like) {
+  border-radius: var(--kartu-radius);
+  transition: all 0.2s ease;
+  font-family: var(--mono);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+kartu-artikel::part(tombol-like):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(232, 86, 122, 0.25);
+}
+
+/* Kustomisasi tombol aksi pada kartu melalui ::part() */
+kartu-komentar::part(btn-delete),
+kartu-komentar::part(btn-edit),
+kartu-artikel::part(btn-delete) {
+  border-radius: var(--kartu-radius);
+  transition: all 0.2s ease;
+}
+
+kartu-komentar::part(btn-delete):hover,
+kartu-artikel::part(btn-delete):hover {
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   Modul 12: Header Profil Autentikasi, Hitung Mundur Token, & Tombol Keluar
+   ========================================================================== */
+.auth-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  border-radius: var(--kartu-radius, 8px);
+  padding: 14px 18px;
+  margin-bottom: 40px;
+}
+
+.auth-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.auth-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.auth-greeting {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.auth-email {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-dim);
+  word-break: break-all;
+}
+
+.auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.auth-countdown {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius, 3px);
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+.auth-countdown:empty {
+  display: none;
+}
+
+.btn-logout {
+  background: transparent;
+  color: var(--ink-dim);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 3px);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-logout:hover {
+  color: #ef4444;
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+}

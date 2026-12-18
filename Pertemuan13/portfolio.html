@@ -5,6 +5,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daniel Joan Fernando — Full-stack Web Developer</title>
+<script src="auth.js"></script>
+<script>wajibLogin();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -780,6 +782,18 @@ footer {
     </div>
   </aside>
   <main>
+    <header class="auth-header" aria-label="Profil pengguna">
+      <div class="auth-user">
+        <div class="auth-meta">
+          <p id="sapaan" class="auth-greeting">Memuat profil...</p>
+          <span id="profil-email" class="auth-email"></span>
+        </div>
+      </div>
+      <div class="auth-actions">
+        <span id="token-countdown" class="auth-countdown" title="Sisa masa berlaku token JWT (klaim exp)"></span>
+        <button id="btn-logout" class="btn-logout" type="button">Keluar</button>
+      </div>
+    </header>
     <section id="tentang">
       <div class="section-head">
         <h2>Tentang</h2>
@@ -1078,7 +1092,7 @@ customElements.define('tombol-tema', TombolTema);
  */
 class KartuArtikel extends HTMLElement {
   static get observedAttributes() {
-    return ['judul', 'deskripsi', 'url', 'display-url', 'tags', 'likes', 'batas-like', 'data-id'];
+    return ['judul', 'deskripsi', 'url', 'display-url', 'tags', 'likes', 'batas-like', 'data-id', 'sembunyikan-hapus'];
   }
 
   constructor() {
@@ -1106,6 +1120,7 @@ class KartuArtikel extends HTMLElement {
     const batasLikeAttr = this.getAttribute('batas-like');
     const batasLike = batasLikeAttr ? parseInt(batasLikeAttr, 10) : Infinity;
     const isBatas = Number.isFinite(batasLike) && likes >= batasLike;
+    const sembunyikanHapus = this.hasAttribute('sembunyikan-hapus');
 
     const tagsList = tagsAttr ? tagsAttr.split(',').map(t => t.trim()).filter(Boolean) : [];
     const tagsHtml = tagsList.map(t => `<span class="tag" part="tag">${t}</span>`).join('');
@@ -1237,7 +1252,7 @@ class KartuArtikel extends HTMLElement {
           <button type="button" class="btn-like ${likes > 0 ? 'liked' : ''}" part="tombol-like" aria-label="Suka ${judul}" ${isBatas ? 'disabled' : ''} title="${isBatas ? `Batas like tercapai (Maksimal ${batasLike})` : (Number.isFinite(batasLike) ? `Suka proyek ini (${likes}/${batasLike})` : 'Suka proyek ini')}">
             ♥ <span class="like-count">${likes}</span>
           </button>
-          <button type="button" class="btn-delete" part="btn-delete" title="Hapus proyek ini" aria-label="Hapus ${judul}">× Hapus</button>
+          <button type="button" class="btn-delete" part="btn-delete" title="Hapus proyek ini" aria-label="Hapus ${judul}" ${sembunyikanHapus ? 'hidden' : ''}>× Hapus</button>
         </div>
       </div>
       <p class="project-desc">${deskripsi}</p>
@@ -1313,6 +1328,10 @@ class KartuArtikel extends HTMLElement {
           ? `Suka proyek ini (${likes}/${batasLike})`
           : 'Suka proyek ini';
       }
+    }
+    const deleteBtn = this.shadowRoot.querySelector('.btn-delete');
+    if (deleteBtn) {
+      deleteBtn.hidden = this.hasAttribute('sembunyikan-hapus');
     }
   }
 }
@@ -1612,6 +1631,11 @@ function renderProjects() {
 
     // Atribut batas-like (Opsional Modul 11): Batas maksimal 5 like per artikel
     card.setAttribute('batas-like', '5');
+
+    // Sembunyikan tombol Hapus jika pengunjung belum login (UX saja, keamanan tetap di server)
+    if (typeof sudahLogin === 'function' && !sudahLogin()) {
+      card.setAttribute('sembunyikan-hapus', '');
+    }
 
     projectListContainer.appendChild(card);
   });
@@ -2288,6 +2312,83 @@ if (btnRefreshKomentar) {
 // Inisialisasi: muat komentar awal dari REST API saat halaman pertama dimuat
 muatKomentarDariAPI();
 
+// ==========================================================================
+// 8. AUTENTIKASI CLIENT-SIDE: PROFIL (/auth/me), LOGOUT, UX GUARD, & COUNTDOWN (MODUL 12)
+// ==========================================================================
+const btnLogout = document.querySelector('#btn-logout');
+if (btnLogout) {
+  btnLogout.addEventListener('click', logout);
+}
+
+// Sembunyikan tombol/form tambah proyek jika belum login (UX saja; keamanan sesungguhnya di server)
+function perbaruiTampilanAuth() {
+  const terautentikasi = typeof sudahLogin === 'function' && sudahLogin();
+  if (btnToggleAdd) {
+    btnToggleAdd.hidden = !terautentikasi;
+  }
+  if (addProjectForm && !terautentikasi) {
+    addProjectForm.classList.remove('active');
+    addProjectForm.hidden = true;
+  }
+}
+
+async function muatProfil() {
+  const res = await fetchAman(`${API}/auth/me`);
+  const user = await res.json();
+
+  const sapaanEl = document.querySelector('#sapaan');
+  if (sapaanEl) {
+    sapaanEl.textContent = `Halo, ${user.firstName}!`;
+  }
+
+  const emailEl = document.querySelector('#profil-email');
+  if (emailEl && user.email) {
+    emailEl.textContent = user.email;
+  }
+
+  // Sinkronkan juga sapaan di sidebar
+  if (elNamaPengguna && user.firstName) {
+    elNamaPengguna.textContent = user.firstName;
+  }
+}
+
+function mulaiHitungMundurToken() {
+  const countdownEl = document.querySelector('#token-countdown');
+  if (!countdownEl || typeof bacaToken !== 'function') return;
+
+  const payload = bacaToken();
+  if (!payload || !payload.exp) return;
+
+  let timer = null;
+
+  function perbarui() {
+    const sisaDetik = Math.floor(payload.exp - Date.now() / 1000);
+    if (sisaDetik <= 0) {
+      if (timer) clearInterval(timer);
+      hapusToken();
+      location.replace('login.html?sesi=habis');
+      return false;
+    }
+    const jam = Math.floor(sisaDetik / 3600);
+    const menit = Math.floor((sisaDetik % 3600) / 60);
+    const detik = sisaDetik % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    countdownEl.textContent = jam > 0
+      ? `Sesi: ${jam}j ${pad(menit)}m ${pad(detik)}d`
+      : `Sesi: ${pad(menit)}m ${pad(detik)}d`;
+    return true;
+  }
+
+  if (perbarui()) {
+    timer = setInterval(perbarui, 1000);
+  }
+}
+
+perbaruiTampilanAuth();
+mulaiHitungMundurToken();
+muatProfil().catch(console.error);
+
 </script>
 </body>
 </html>
+
